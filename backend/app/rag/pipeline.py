@@ -39,7 +39,7 @@ from app.rag.guardrails import (
 )
 from app.rag.prompt import PROMPT_VERSION, SYSTEM_PROMPT, EvidenceBlock, build_user_message
 from app.retrieval.embedders import Embedder
-from app.retrieval.search import RetrievalFilters, RetrievedChunk, retrieve
+from app.retrieval.search import InstalledPackage, RetrievalFilters, RetrievedChunk, retrieve
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +208,7 @@ def answer_question(
     llm: LLMProvider | None,
     filters: RetrievalFilters | None = None,
     top_k: int | None = None,
+    installed: InstalledPackage | None = None,
 ) -> RagAnswer:
     started = time.perf_counter()
     question = question.strip()
@@ -237,12 +238,25 @@ def answer_question(
 
     mentioned = extract_cve_ids(question)
     k = top_k or settings.rag_top_k
-    retrieval = retrieve(session, question, embedder, k=k, filters=filters, max_chunks_per_entity=2)
+    retrieval = retrieve(
+        session,
+        question,
+        embedder,
+        k=k,
+        filters=filters,
+        max_chunks_per_entity=2,
+        installed=installed,
+    )
     result.retrieval = {
         "mode": retrieval.mode,
         "embedding_model": retrieval.embedding_model,
         "semantic": retrieval.semantic_model,
     }
+    if installed is not None:
+        # The version test is decided here, from stored ranges, not by the model.
+        result.retrieval["applicability"] = {
+            c.cve_id: c.applicability for c in retrieval.chunks if c.cve_id
+        }
     result.warnings.extend(w for w in retrieval.warnings if "lexical" not in w)
 
     exact = _chunks_for_cves(session, mentioned)

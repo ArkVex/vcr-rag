@@ -7,8 +7,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import DbSession
+from app.core.exceptions import AppError
 from app.core.rate_limit import rate_limit
-from app.retrieval.search import RetrievalFilters, retrieve
+from app.retrieval.search import InstalledPackage, RetrievalFilters, retrieve
 from app.schemas.common import Severity
 from app.schemas.search import SearchHit, SearchResponse
 
@@ -28,11 +29,24 @@ def semantic_search(
     severity: Annotated[list[Severity], Query()] = [],  # noqa: B006
     in_kev: bool | None = None,
     entity_type: Annotated[list[EntityType], Query()] = [],  # noqa: B006
+    ecosystem: Literal["PyPI", "npm"] | None = None,
+    package: Annotated[str | None, Query(min_length=1, max_length=214)] = None,
+    version: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
 ) -> SearchResponse:
     """Ranked evidence chunks. ``mode=hybrid`` fuses keyword and vector rankings; the
     response states which embedding model was used and whether it is semantic."""
     filters = RetrievalFilters(
         severity=list(severity), in_kev=in_kev, entity_types=list(entity_type)
+    )
+    given = (ecosystem, package, version)
+    if any(given) and not all(given):
+        raise AppError(
+            "ecosystem, package and version must be given together.",
+            status_code=422,
+            code="incomplete_package",
+        )
+    installed = (
+        InstalledPackage(ecosystem, package, version) if ecosystem and package and version else None
     )
     result = retrieve(
         db,
@@ -42,6 +56,7 @@ def semantic_search(
         mode=mode,
         filters=filters,
         max_chunks_per_entity=1,
+        installed=installed,
     )
     return SearchResponse(
         query=q,
@@ -65,6 +80,7 @@ def semantic_search(
                 keyword_rank=c.keyword_rank,
                 vector_rank=c.vector_rank,
                 vector_distance=c.vector_distance,
+                applicability=c.applicability,
             )
             for c in result.chunks
         ],

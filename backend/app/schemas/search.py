@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SearchHit(BaseModel):
@@ -21,6 +21,9 @@ class SearchHit(BaseModel):
     keyword_rank: int | None
     vector_rank: int | None
     vector_distance: float | None
+    applicability: str | None = Field(
+        default=None, description="Version test result when package and version were given"
+    )
 
 
 class SearchResponse(BaseModel):

@@ -20,6 +20,7 @@ from app.api.routes import (
     correlation,
     dependencies,
     health,
+    reviews,
     search,
     vulnerabilities,
 )
@@ -28,12 +29,14 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from app.core.rate_limit import RateLimiter
+from app.core.trace import install_sql_listeners
 from app.db.session import create_db_engine, create_session_factory
 from app.ingestion.runtime import make_http_client, make_ingestion_engine, make_session_factory
 from app.llm.health import llm_probe
 from app.llm.providers import build_llm
 from app.retrieval.embedders import build_embedder
 from app.retrieval.health import embedding_probe
+from app.review.registry import default_registry_client
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = create_db_engine(settings)
         app.state.db_engine = engine
+        install_sql_listeners(engine)
         app.state.db_session_factory = create_session_factory(engine)
         # Background ingestion uses its own small pool with a longer statement timeout.
         ingestion_engine = make_ingestion_engine(settings)
@@ -82,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.osv_client_factory = lambda: dependencies.default_osv_client_factory(
         settings.osv_api_url, settings.ingestion_http_timeout_seconds
     )
+    app.state.registry_client_factory = default_registry_client
     app.state.readiness_probes = {
         "embeddings": lambda: embedding_probe(app),
         "llm": lambda: llm_probe(app),
@@ -114,6 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(search.router)
     api_v1.include_router(chat.router)
     api_v1.include_router(dependencies.router)
+    api_v1.include_router(reviews.router)
     api_v1.include_router(admin.router)
     app.include_router(api_v1)
 

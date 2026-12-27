@@ -1,10 +1,11 @@
 """ORM models.
 
-Tables fall into four groups:
+Tables fall into five groups:
 
 * provenance: ``sources``, ``ingestion_jobs``, ``ingestion_errors``, ``source_records``
 * vulnerability facts: ``vulnerabilities`` and its child tables, ``kev_entries``
 * threat knowledge: ``attack_techniques``, ``capec_patterns`` and their CWE/ATT&CK mappings
+* reviews: ``review_snapshots``, ``review_findings``
 * retrieval: ``document_chunks``, ``embedding_models``, ``chunk_embeddings``
 
 Child rows of a vulnerability carry ``ingest_source`` (which pipeline wrote them, e.g.
@@ -527,3 +528,49 @@ class AdvisoryPackage(Base):
     versions: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list)
 
     advisory: Mapped[Advisory] = relationship(back_populates="packages")
+
+
+# ------------------------------------------------------------------ repository reviews
+
+
+class ReviewSnapshot(Base):
+    """The dependency inventory of one file at one repository revision."""
+
+    __tablename__ = "review_snapshots"
+    __table_args__ = (UniqueConstraint("repository", "file_path", "revision"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    repository: Mapped[str] = mapped_column(String(200), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    inventory: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ReviewFinding(TimestampMixin, Base):
+    """One advisory on one dependency path, followed across both kinds of revision."""
+
+    __tablename__ = "review_findings"
+    __table_args__ = (
+        UniqueConstraint("repository", "file_path", "advisory_key", "path_key"),
+        CheckConstraint("state IN ('open', 'mitigated', 'closed')", name="state"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    repository: Mapped[str] = mapped_column(String(200), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    advisory_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    path_key: Mapped[str] = mapped_column(String(1000), nullable=False)
+    package: Mapped[str] = mapped_column(String(300), nullable=False)
+    version: Mapped[str | None] = mapped_column(String(200))
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    repository_revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    advisory_revision: Mapped[str | None] = mapped_column(String(64))
+    last_change: Mapped[str] = mapped_column(Text, nullable=False)
+    # Package finding, path and remedy as returned to the client.
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    workaround: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

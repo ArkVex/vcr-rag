@@ -122,6 +122,28 @@ class OllamaProvider:
         return True, f"ollama/{self.model}"
 
 
+# Some hosted models write "\u3010E1\u3011" for "[E1]" and "CVE\u20112023\u20111" with
+# non-breaking hyphens. The citation and CVE checks match plain characters, so without this
+# a cited answer looks uncited and an invented CVE ID is not noticed.
+_PLAIN = str.maketrans(
+    {
+        "\u3010": "[",
+        "\u3011": "]",
+        "\u2010": "-",
+        "\u2011": "-",
+        "\u00a0": " ",
+        "\u202f": " ",
+        "\u200b": None,
+        "\u2060": None,
+        "\ufeff": None,
+    }
+)
+
+
+def plain_punctuation(text: str) -> str:
+    return text.translate(_PLAIN)
+
+
 class OpenAICompatibleProvider:
     provider = "openai_compatible"
 
@@ -169,7 +191,7 @@ class OpenAICompatibleProvider:
             # Never echo the response body: it can contain account details.
             raise LLMUnavailableError(f"hosted LLM returned HTTP {response.status_code}")
         choice = (response.json().get("choices") or [{}])[0]
-        text = ((choice.get("message") or {}).get("content") or "").strip()
+        text = plain_punctuation((choice.get("message") or {}).get("content") or "").strip()
         if not text:
             raise LLMUnavailableError("the hosted model returned an empty answer")
         return LLMResult(

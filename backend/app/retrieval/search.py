@@ -6,6 +6,11 @@ Two ranked lists are fused with reciprocal rank fusion (RRF, k=60):
 * vector: pgvector cosine distance with the configured embedding model.
 
 Metadata filters (severity, KEV membership, entity type, CVE IDs) apply to both lists.
+When the caller names an installed package version, the fused score is multiplied by the
+version modulator M of ``app.rag.vcr``: evidence about a vulnerability that does not apply to
+that version keeps one twentieth of its score. A version that cannot be compared is not
+demoted. Without an installed version M is 1 and the order depends on relevance alone.
+
 When no embedder is configured, the model is unreachable, or no vectors exist for it,
 search degrades to keyword-only and says so in ``warnings``.
 """
@@ -21,7 +26,10 @@ from typing import Any, Literal
 from sqlalchemy import Select, case, func, literal, select, text
 from sqlalchemy.orm import Session
 
-from app.db.models import ChunkEmbedding, DocumentChunk
+from app.db.models import Advisory, AdvisoryPackage, ChunkEmbedding, DocumentChunk
+from app.dependencies.versions import osv_affected
+from app.ingestion.normalize import normalize_package_name
+from app.rag.vcr import modulator
 from app.retrieval.embedders import Embedder, EmbeddingUnavailableError
 from app.retrieval.indexer import find_model_id
 
@@ -33,6 +41,16 @@ CANDIDATES = 50
 VECTOR_WEIGHT_SEMANTIC = 1.0
 VECTOR_WEIGHT_LEXICAL = 0.02
 EXACT_SEARCH_MAX_VECTORS = 20_000
+
+Applicability = Literal["applies", "outside", "undetermined", "not_matched"]
+
+
+@dataclass(frozen=True)
+class InstalledPackage:
+    ecosystem: str
+    name: str
+    version: str
+
 
 Mode = Literal["hybrid", "semantic", "keyword"]
 
@@ -62,6 +80,8 @@ class RetrievedChunk:
     vector_distance: float | None = None
     # Share of the query's total IDF weight matched by this chunk (keyword list only).
     keyword_coverage: float | None = None
+    # Result of the version test when an installed package was given.
+    applicability: Applicability | None = None
 
 
 @dataclass
@@ -218,6 +238,36 @@ def vector_candidates(
     return [(chunk, float(d)) for chunk, d in rows]
 
 
+def _applicability(
+    session: Session, cve_ids: set[str], installed: InstalledPackage
+) -> dict[str, Applicability]:
+    """For each CVE, whether an advisory covers the installed version of the package."""
+    if not cve_ids:
+        return {}
+    rows = session.execute(
+        select(Advisory.cve_ids, AdvisoryPackage.ranges, AdvisoryPackage.versions)
+        .join(AdvisoryPackage, AdvisoryPackage.advisory_id == Advisory.id)
+        .where(
+            AdvisoryPackage.ecosystem == installed.ecosystem,
+            AdvisoryPackage.normalized_name
+            == normalize_package_name(installed.ecosystem, installed.name),
+            Advisory.cve_ids.overlap(list(cve_ids)),
+        )
+    ).all()
+    # Several advisories can describe one CVE: any match wins, then any unknown.
+    strength: dict[Applicability, int] = {"applies": 2, "undetermined": 1, "outside": 0}
+    result: dict[str, Applicability] = {}
+    for ids, ranges, versions in rows:
+        verdict = osv_affected(installed.ecosystem, installed.version, ranges, versions)
+        label: Applicability = (
+            "applies" if verdict else "undetermined" if verdict is None else "outside"
+        )
+        for cve in cve_ids.intersection(ids):
+            if cve not in result or strength[label] > strength[result[cve]]:
+                result[cve] = label
+    return result
+
+
 def retrieve(
     session: Session,
     query: str,
@@ -227,6 +277,7 @@ def retrieve(
     mode: Mode = "hybrid",
     filters: RetrievalFilters | None = None,
     max_chunks_per_entity: int | None = None,
+    installed: InstalledPackage | None = None,
 ) -> RetrievalResult:
     f = filters or RetrievalFilters()
     warnings: list[str] = []
@@ -302,6 +353,13 @@ def retrieve(
     for rank, (chunk, distance) in enumerate(vector_hits, start=1):
         add(chunk, rank, keyword=False, distance=distance)
 
+    if installed is not None:
+        verdicts = _applicability(
+            session, {c.cve_id for c in fused.values() if c.cve_id}, installed
+        )
+        for item in fused.values():
+            item.applicability = verdicts.get(item.cve_id or "", "not_matched")
+            item.score *= modulator(item.applicability in {"applies", "undetermined"}, True)
     ranked_all = sorted(fused.values(), key=lambda c: (-c.score, c.chunk_id))
     if max_chunks_per_entity:
         per_entity: dict[tuple[str, str], int] = {}

@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import DbSession
 from app.core.rate_limit import rate_limit
+from app.core.trace import TracingLLM, start_trace, stop_trace
 from app.rag.pipeline import answer_question
-from app.retrieval.search import RetrievalFilters
+from app.retrieval.search import InstalledPackage, RetrievalFilters
 from app.schemas.chat import ChatRequest, ChatResponse
 
 router = APIRouter(tags=["chat"], dependencies=[Depends(rate_limit("chat"))])
@@ -29,13 +30,18 @@ def chat(body: ChatRequest, request: Request, db: DbSession) -> ChatResponse:
         in_kev=body.filters.in_kev,
         entity_types=list(body.filters.entity_types),
     )
-    result = answer_question(
-        db,
-        body.question,
-        settings=state.settings,
-        embedder=state.embedder,
-        llm=state.llm,
-        filters=filters,
-        top_k=body.top_k,
-    )
-    return ChatResponse.model_validate(asdict(result))
+    trace = start_trace()
+    try:
+        result = answer_question(
+            db,
+            body.question,
+            settings=state.settings,
+            embedder=state.embedder,
+            llm=TracingLLM(state.llm) if state.llm is not None else None,
+            filters=filters,
+            top_k=body.top_k,
+            installed=InstalledPackage(**body.installed.model_dump()) if body.installed else None,
+        )
+    finally:
+        stop_trace()
+    return ChatResponse.model_validate({**asdict(result), "trace": trace.summary()})

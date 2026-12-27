@@ -17,9 +17,18 @@ class ChatFilters(BaseModel):
     )
 
 
+class InstalledPackageIn(BaseModel):
+    ecosystem: Literal["PyPI", "npm"]
+    name: str = Field(min_length=1, max_length=214)
+    version: str = Field(min_length=1, max_length=100)
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     filters: ChatFilters = Field(default_factory=ChatFilters)
+    installed: InstalledPackageIn | None = Field(
+        default=None, description="Demote evidence that does not apply to this version"
+    )
     top_k: int | None = Field(default=None, ge=1, le=20)
 
     @field_validator("question")
@@ -71,3 +80,6 @@ class ChatResponse(BaseModel):
     prompt_version: str
     latency_ms: float
     disclaimer: str
+    trace: dict[str, Any] | None = Field(
+        default=None, description="SQL statements and LLM calls executed for this request"
+    )

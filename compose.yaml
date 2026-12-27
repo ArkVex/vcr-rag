@@ -23,10 +23,14 @@ x-api-environment: &api-environment
   EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
   LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
   LLM_MODEL: ${LLM_MODEL:-llama3.1:8b}
+  LLM_BASE_URL: ${LLM_BASE_URL:-}
+  LLM_API_KEY: ${LLM_API_KEY:-}
   # The "ollama" service from the llm profile; set OLLAMA_BASE_URL to use a host install.
   OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
   NVD_API_KEY: ${NVD_API_KEY:-}
   OSV_ONLINE_LOOKUP: ${OSV_ONLINE_LOOKUP:-false}
+  REGISTRY_LOOKUP: ${REGISTRY_LOOKUP:-false}
+  LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-700}
 
 services:
   db:

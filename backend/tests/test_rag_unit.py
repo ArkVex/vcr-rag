@@ -209,3 +209,12 @@ def test_llm_configuration_rules() -> None:
             cors_origins=["https://app.example.org"],
         )
     assert ConfigurationError  # imported for symmetry with other config tests
+
+
+def test_hosted_model_punctuation_is_made_checkable() -> None:
+    from app.llm.providers import plain_punctuation
+    from app.rag.guardrails import CITATION, extract_cve_ids
+
+    text = plain_punctuation("CVE\u20112020\u20119999\u202f\u3010E1\u3011 and [\u200bE2]")
+    assert text == "CVE-2020-9999 [E1] and [E2]"
+    assert CITATION.findall(text) == ["E1", "E2"] and extract_cve_ids(text) == ["CVE-2020-9999"]

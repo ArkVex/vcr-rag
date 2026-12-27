@@ -35,6 +35,8 @@ EXPECTED_TABLES = {
     "chunk_embeddings",
     "advisories",
     "advisory_packages",
+    "review_snapshots",
+    "review_findings",
 }
 
 

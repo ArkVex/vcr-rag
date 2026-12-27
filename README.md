@@ -12,7 +12,13 @@ stores it with full provenance, and helps an analyst to:
   by Google Gemini, using retrieval-augmented generation, with citations, database facts
   and explicit "insufficient evidence" behaviour;
 * **check dependencies** (`requirements.txt`, `package-lock.json`, `package.json`)
-  against OSV advisories, separating confirmed from uncertain matches.
+  against OSV advisories, separating confirmed from uncertain matches;
+* **review a repository from the browser**: the [extension](extension/README.md) follows each
+  affected copy along its dependency path, proposes a checked remedy, and reassesses it when
+  the repository or the advisory changes;
+* **watch the whole computer**: [VCR Guard](desktop/README.md) is a native Mac app that scans
+  every npm and Python project on the device, offline, names the compromised ones and
+  suggests what to use instead.
 
 ![Dashboard](docs/images/1-dashboard.png)
 

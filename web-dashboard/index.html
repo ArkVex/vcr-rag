@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTI Chat Dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #121821; --panel2: #18212c; --border: #243040;
+    --text: #e6edf3; --muted: #8b98a8; --accent: #3ddc97; --accent2: #4ea1ff;
+    --crit: #ff4d4f; --high: #ff8a3d; --med: #ffc53d; --low: #52c41a; --none: #6b7a8c;
+    --warn: #ffc53d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  a { color: var(--accent2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .app { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+  aside { background: var(--panel); border-right: 1px solid var(--border); padding: 16px;
+    overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  main { display: flex; flex-direction: column; height: 100vh; }
+  h1 { font-size: 16px; margin: 0; letter-spacing: .02em; }
+  h1 small { color: var(--muted); font-weight: 400; display: block; font-size: 12px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
+  .card { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { color: var(--muted); font-size: 11px; }
+  .health { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  .health div { display: flex; justify-content: space-between; gap: 8px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .ok { background: var(--accent); } .degraded { background: var(--warn); } .fail { background: var(--crit); }
+  .sev { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #000; }
+  .sev.CRITICAL { background: var(--crit); color: #fff; } .sev.HIGH { background: var(--high); }
+  .sev.MEDIUM { background: var(--med); } .sev.LOW { background: var(--low); } .sev.NONE, .sev.null { background: var(--none); color: #fff; }
+  .kev { font-size: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .kev:last-child { border-bottom: 0; }
+  .kev .id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent2); }
+  .kev .name { color: var(--muted); }
+  header { padding: 12px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; background: var(--panel); }
+  header .mode { margin-left: auto; font-size: 12px; color: var(--muted); }
+  #chat { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 860px; }
+  .msg.user { align-self: flex-end; background: #1f3b57; border-radius: 14px 14px 2px 14px; padding: 10px 14px; }
+  .msg.bot { align-self: flex-start; background: var(--panel2); border: 1px solid var(--border); border-radius: 14px 14px 14px 2px; padding: 12px 16px; width: 100%; }
+  .msg.bot .answer { white-space: pre-wrap; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.generated { border-color: var(--accent); color: var(--accent); }
+  .badge.evidence_only { border-color: var(--warn); color: var(--warn); }
+  .badge.insufficient_evidence, .badge.refused { border-color: var(--crit); color: var(--crit); }
+  .badge.grounded { border-color: var(--accent); color: var(--accent); }
+  details { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .cite { font-size: 12px; margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--accent2); }
+  .cite .snip { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; }
+  .warn { color: var(--warn); font-size: 12px; margin-top: 6px; }
+  .meta { color: var(--muted); font-size: 11px; margin-top: 8px; }
+  form { display: flex; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--panel); }
+  input[type=text] { flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; font-size: 14px; outline: none; }
+  input[type=text]:focus { border-color: var(--accent2); }
+  button { background: var(--accent); color: #000; border: 0; border-radius: 10px; padding: 0 18px; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 10px; }
+  .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); cursor: pointer; color: var(--muted); }
+  .chip:hover { color: var(--text); border-color: var(--accent2); }
+  .typing { color: var(--muted); font-style: italic; }
+  .err { color: var(--crit); }
+  .app { grid-template-columns: 300px 1fr 360px; }
+  .trace-panel { background: var(--panel); border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; font-size: 12px; }
+  .net { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+  .net:last-child { border-bottom: 0; }
+  .net .m { color: var(--accent2); font-weight: 600; margin-right: 6px; }
+  .net .s { float: right; color: var(--muted); }
+  .net .s.err { color: var(--crit); }
+  .net .u { color: var(--text); word-break: break-all; }
+  .tbl { display: inline-block; font-family: ui-monospace, Menlo, monospace; font-size: 11px; background: #0f2a1f; color: var(--accent); border: 1px solid #1f4d38; border-radius: 4px; padding: 1px 6px; margin: 2px 3px 2px 0; }
+  .sql { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); padding: 5px 0; border-bottom: 1px dashed var(--border); word-break: break-all; }
+  .sql b { color: var(--text); }
+  .sql:last-child { border-bottom: 0; }
+  .llmcall { font-size: 12px; padding: 6px 8px; background: #1a1f3a; border: 1px solid #2d3561; border-radius: 6px; margin-top: 6px; }
+  .llmcall code { color: var(--accent2); word-break: break-all; }
+  .hbtn { background: transparent; color: var(--accent2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 500; }
+  .hbtn:hover { border-color: var(--accent2); }
+  #method { position: fixed; inset: 0; background: rgba(5,8,12,.82); z-index: 50; display: none; overflow-y: auto; padding: 40px 20px; }
+  #method.open { display: block; }
+  .mbox { max-width: 1080px; margin: 0 auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 24px 28px; }
+  .mbox h3 { margin: 0 0 4px; font-size: 18px; }
+  .mbox .sub { color: var(--muted); margin-bottom: 18px; }
+  .mbox .close { float: right; }
+  .ftable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+  .ftable th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  .ftable td { vertical-align: top; padding: 12px 10px; border-bottom: 1px solid var(--border); }
+  .ftable td:first-child { width: 20%; }
+  .ftable td:nth-child(2), .ftable td:nth-child(3) { width: 40%; }
+  .ftable .q { font-weight: 600; }
+  .ftable .qs { color: var(--muted); font-size: 12px; }
+  .tag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .06em; padding: 1px 7px; border-radius: 4px; margin-bottom: 6px; }
+  .tag.existing { background: #1f3b57; color: var(--accent2); } .tag.unchanged { background: #243040; color: var(--muted); }
+  .tag.changed { background: #4a3a10; color: var(--warn); } .tag.new { background: #0f2a1f; color: var(--accent); } .tag.none { background: #2a1a1a; color: var(--crit); }
+  .formula { margin: 6px 0 4px; overflow-x: auto; }
+  .src { color: var(--muted); font-size: 11px; }
+  .pipe { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+  .step { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); }
+  .step.on { border-color: var(--accent); color: var(--accent); }
+  .step .katex { font-size: 11px; }
+  @media (max-width: 1200px) { .app { grid-template-columns: 300px 1fr; } .trace-panel { display: none; } }
+  @media (max-width: 800px) { .app { grid-template-columns: 1fr; } aside { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>Threat Intel Console<small>Indigenous LLM for CVE discovery &amp; threat intelligence</small></h1>
+    <div>
+      <h2>System</h2>
+      <div class="card health" id="health">loading…</div>
+    </div>
+    <div>
+      <h2>Data</h2>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div>
+      <h2>Severity</h2>
+      <div class="card" id="sev"></div>
+    </div>
+    <div>
+      <h2>Recent KEV additions</h2>
+      <div class="card" id="kev"></div>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <strong>Ask the threat-intelligence assistant</strong>
+      <button class="hbtn" type="button" onclick="document.getElementById('method').classList.add('open')">Retrieval method (VCR-RAG)</button>
+      <span class="mode" id="llm">—</span>
+    </header>
+    <div id="chat"></div>
+    <div class="chips" id="chips"></div>
+    <form id="form">
+      <input type="text" id="q" placeholder="e.g. Is CVE-2021-44228 exploited in the wild and what should I do?" autocomplete="off" maxlength="1000">
+      <button id="send">Send</button>
+    </form>
+  </main>
+  <aside class="trace-panel">
+    <h2>API calls (this session)</h2>
+    <div class="card" id="net"><span class="typing">none yet</span></div>
+    <div style="height:16px"></div>
+    <h2>DB tables touched (last question)</h2>
+    <div class="card" id="tables"><span class="typing">ask something</span></div>
+  </aside>
+</div>
+
+<div id="method" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="mbox">
+    <button class="hbtn close" type="button" onclick="document.getElementById('method').classList.remove('open')">Close</button>
+    <h3>How documents are retrieved: VCR-RAG (Version-Constrained Retrieval)</h3>
+    <div class="sub">Formula comparison: the papers vs. ours. Same row = same job in the pipeline. Plain English first, formula underneath.</div>
+    <table class="ftable">
+      <tr><th>What it answers</th><th>From the papers</th><th>What we added</th></tr>
+
+      <tr>
+        <td><div class="q">How is the answer generated?</div><div class="qs">The core RAG idea</div></td>
+        <td><span class="tag existing">existing</span><div>For every document we fetched: how likely was it the right one, times how good an answer it produces. Add them up.</div>
+          <div class="formula">$$p(y\mid x)=\sum_{d}p(d\mid x)\,p(y\mid x,d)$$</div><div class="src">Lewis et al., NeurIPS 2020</div></td>
+        <td><span class="tag unchanged">unchanged</span><div>Identical. We do not touch the generation step at all, only which documents reach it.</div>
+          <div class="formula">$$p(y\mid x)=\sum_{d}p(d\mid x)\,p(y\mid x,d)$$</div><div class="src">Same equation, better <em>d</em></div></td>
+      </tr>
+
+      <tr>
+        <td><div class="q">How relevant is a document?</div><div class="qs">The retrieval score</div></td>
+        <td><span class="tag existing">existing</span><div>Turn both texts into number lists and measure the angle between them. Closer = more similar.</div>
+          <div class="formula">$$\cos=\frac{\sum_i q_i d_i}{\sqrt{\sum_i q_i^2}\sqrt{\sum_i d_i^2}}$$</div><div class="src">Standard dense retrieval</div></td>
+        <td><span class="tag changed">changed</span><div>Three opinions instead of one: meaning match, keyword match, and exact-ID match. Blended with weights that sum to 1.</div>
+          <div class="formula">$$R=\alpha\cos^{+}+\beta\widehat{\mathrm{BM25}}+\gamma J$$</div><div class="src">Components reused; the blend is ours</div></td>
+      </tr>
+
+      <tr>
+        <td><div class="q">Do the CVE IDs actually match?</div><div class="qs">Exact identifier handling</div></td>
+        <td><span class="tag none">nothing</span><div>Embeddings blur CVE-2021-44228 and CVE-2021-44229.</div></td>
+        <td><span class="tag new">new</span><div>Of all the IDs mentioned in either the question or the document, what fraction appear in both?</div>
+          <div class="formula">$$J(E_q,E_d)=\frac{|E_q\cap E_d|}{|E_q\cup E_d|}$$</div></td>
+      </tr>
+
+      <tr>
+        <td><div class="q">Which version is newer?</div><div class="qs">Ordering versions</div></td>
+        <td><span class="tag none">nothing</span><div>No order over versions is defined.</div></td>
+        <td><span class="tag new">new</span><div>Compare major, then minor, then patch, as numbers, not text, so 1.10 beats 1.9. A release candidate ranks below its final release.</div>
+          <div class="formula">$$v\prec v'\iff(m,n,p)<_{\text{lex}}(m',n',p')\;\vee\;[\,\cdot=\cdot\wedge\rho\prec_\rho\rho'\,]$$</div></td>
+      </tr>
+
+      <tr>
+        <td><div class="q">Does this CVE apply to my version?</div><div class="qs">The central gap</div></td>
+        <td><span class="tag none">nothing</span><div>This is the hole the project fills.</div></td>
+        <td><span class="tag new">new</span><div>Is my version above the lower bound and below the upper bound, checking directly, and through anything my software depends on?</div>
+          <div class="formula">$$\sigma=\bigvee_{r\in\mathcal{R}(d)}\big[\mu\wedge\pi(v,r)\big]\;\vee\;\bigvee_{\mathcal{D}^{*}(p)}\!\big[\cdots\big]$$</div></td>
+      </tr>
+
+      <tr>
+        <td><div class="q">How do we punish a wrong-version hit?</div><div class="qs">The modulator</div></td>
+        <td><span class="tag none">nothing</span><div>Every document is treated as applicable.</div></td>
+        <td><span class="tag new">new</span><div>If the version is in range, or no version was given, multiply by 1 and leave the score alone. Otherwise multiply by 0.05 and push it down.</div>
+          <div class="formula">$$M=\varepsilon+(1-\varepsilon)\,\mathbb{1}\big[\sigma\vee v=\bot\big]$$</div></td>
+      </tr>
+
+      <tr>
+        <td><div class="q">What is the final ranking score?</div><div class="qs">The one-line contribution</div></td>
+        <td><span class="tag existing">existing</span><div>Rank purely by how similar the text looks.</div>
+          <div class="formula">$$S=\cos$$</div></td>
+        <td><span class="tag changed">changed</span><div>Rank by how similar the text looks and whether it actually applies to your version.</div>
+          <div class="formula">$$S=R\cdot M$$</div></td>
+      </tr>
+
+      <tr>
+        <td><div class="q">How do we measure success?</div><div class="qs">Evaluation metric</div></td>
+        <td><span class="tag existing">existing</span><div>Points for each correct result, shrinking the further down the list it sits. Divide by a perfect ordering.</div>
+          <div class="formula">$$\mathrm{DCG}=\sum_{i=1}^{k}\frac{2^{g_i}-1}{\log_2(i+1)},\quad g_i=\mathrm{rel}(d_i)$$</div><div class="src">Järvelin &amp; Kekäläinen, 2002</div></td>
+        <td><span class="tag new">new gain</span><div>Same formula, different scoring rule: getting a severe, actively-exploited flaw right counts for more than a minor one.</div>
+          <div class="formula">$$g_i^{\text{risk}}=\mathrm{rel}(d_i)\Big(1+\tfrac{\mathrm{CVSS}(d_i)}{10}x(d_i)\Big)$$</div><div class="src">Metric designed to accept any gain function</div></td>
+      </tr>
+    </table>
+    <p class="sub" style="margin-top:16px"><b>In one sentence:</b> the papers rank documents by "does this text look similar?"; we rank by "does this text look similar <em>and</em> does it actually apply to your version?" Four of the eight rows are taken unchanged or extended from existing work and cited as such. Four are additions. The generation step, the RAG equation itself, is untouched: we change which documents reach it, not what it does with them.</p>
+    <p class="src">VCR-RAG, Version-Constrained Retrieval · Indigenous LLMs for Cybersecurity Vulnerability Discovery and Threat Intelligence · Dept. of ISE, DSCE</p>
+  </div>
+</div>
+<script>
+const API = (location.search.match(/api=([^&]+)/) || [,'http://localhost:8099'])[1].replace(/\/$/, '');
+const V1 = API + '/api/v1';
+const $ = s => document.querySelector(s);
+const NET = [];
+async function call(method, url, opts = {}) {
+  const t0 = performance.now();
+  const entry = { method, url: url.replace(API, ''), status: '…', ms: 0 };
+  NET.unshift(entry); if (NET.length > 40) NET.pop(); renderNet();
+  try {
+    const r = await fetch(url, { method, ...opts });
+    entry.status = r.status; entry.ms = Math.round(performance.now() - t0); renderNet();
+    return r;
+  } catch (e) { entry.status = 'ERR'; entry.ms = Math.round(performance.now() - t0); renderNet(); throw e; }
+}
+function renderNet() {
+  const el = document.querySelector('#net'); if (!el) return;
+  el.innerHTML = NET.map(n => `<div class="net"><span class="s ${n.status >= 400 || n.status === 'ERR' ? 'err' : ''}">${n.status} · ${n.ms} ms</span><span class="m">${n.method}</span><span class="u">${esc(n.url)}</span></div>`).join('') || '<span class="typing">none yet</span>';
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const SUGGESTIONS = [
+  'Is CVE-2021-44228 exploited in the wild and what should I do?',
+  'Which Flask vulnerabilities are in CISA KEV?',
+  'Explain CVE-2023-30861 and its ATT&CK techniques',
+  'What critical vulnerabilities affect Apache products?',
+  'Which CVEs are linked to known ransomware use?'
+];
+
+async function loadSidebar() {
+  try {
+    const h = await call('GET', API + '/health/ready').then(r => r.json());
+    const rows = Object.entries(h.checks || {}).map(([k, v]) =>
+      `<div><span><i class="dot ${v.status === 'ok' ? 'ok' : v.status === 'degraded' ? 'degraded' : 'fail'}"></i>${esc(k)}</span><span title="${esc(v.detail || '')}">${esc(v.status)}</span></div>`);
+    $('#health').innerHTML = rows.join('') || esc(h.status);
+    const llm = h.checks?.llm;
+    $('#llm').textContent = 'LLM: ' + (llm ? `${llm.status}${llm.detail ? ' · ' + llm.detail : ''}` : 'unknown');
+  } catch (e) { $('#health').innerHTML = `<span class="err">API unreachable at ${esc(API)}</span>`; }
+  try {
+    const s = await call('GET', V1 + '/stats').then(r => r.json());
+    const stat = (n, l) => `<div class="stat"><b>${(n ?? 0).toLocaleString()}</b><span>${l}</span></div>`;
+    $('#stats').innerHTML = stat(s.vulnerabilities, 'CVE records') + stat(s.kev_entries, 'KEV entries') +
+      stat(s.attack_techniques, 'ATT&CK techniques') + stat(s.capec_patterns, 'CAPEC patterns') +
+      stat(s.advisories, 'OSV advisories') + stat(s.embedded_chunks, 'embedded chunks');
+    $('#sev').innerHTML = (s.by_severity || []).map(x =>
+      `<div style="display:flex;justify-content:space-between;padding:3px 0"><span class="sev ${esc(x.key)}">${esc(x.key)}</span><span>${x.count}</span></div>`).join('') || '<span class="typing">no data yet</span>';
+    $('#kev').innerHTML = (s.recent_kev || []).slice(0, 8).map(k =>
+      `<div class="kev" onclick="ask('Tell me about ${esc(k.cve_id)} and how to mitigate it')"><span class="id">${esc(k.cve_id)}</span> <span class="sev ${esc(k.severity)}">${esc(k.severity || 'n/a')}</span><br><span class="name">${esc(k.vendor_project)} · ${esc(k.product)}</span></div>`).join('') || '<span class="typing">seeding…</span>';
+  } catch (e) { $('#stats').innerHTML = `<span class="typing">stats unavailable</span>`; }
+}
+
+function add(html, cls) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls; d.innerHTML = html;
+  $('#chat').appendChild(d); $('#chat').scrollTop = 1e9; return d;
+}
+
+function renderAnswer(r) {
+  let h = `<div class="badges"><span class="badge ${esc(r.mode)}">${esc(r.mode.replace('_', ' '))}</span>` +
+    `<span class="badge ${r.grounded ? 'grounded' : ''}">${r.grounded ? 'grounded' : 'not grounded'}</span>` +
+    (r.model ? `<span class="badge">${esc(r.model.provider || '')} ${esc(r.model.model || '')}</span>` : '') +
+    `<span class="badge">${Math.round(r.latency_ms)} ms</span></div>`;
+  const rv = r.retrieval || {}; const called = r.mode === 'generated';
+  const PIPE = [
+    ['Retrieve: \\(R=\\alpha\\cos^{+}+\\beta\\widehat{\\mathrm{BM25}}+\\gamma J\\)', true],
+    ['ID match: \\(J(E_q,E_d)\\)', (r.cve_ids || []).length > 0],
+    ['Version gate: \\(M=\\varepsilon+(1-\\varepsilon)\\,\\mathbb{1}[\\sigma\\vee v=\\bot]\\)', true],
+    ['Rank: \\(S=R\\cdot M\\)', true],
+    ['Generate: \\(p(y\\mid x)=\\sum_d p(d\\mid x)\\,p(y\\mid x,d)\\)', called]
+  ];
+  h += `<div class="pipe">${PIPE.map(([l, on]) => `<span class="step ${on ? 'on' : ''}">${l}</span>`).join('')}</div>`;
+  h += `<div class="answer">${esc(r.answer)}</div>`;
+  if (r.warnings?.length) h += r.warnings.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
+  if (r.facts?.length) {
+    h += `<details open><summary>Database facts (${r.facts.length}) — from the DB, not the model</summary><table><tr><th>CVE</th><th>Severity</th><th>CVSS</th><th>KEV</th><th>CWEs</th></tr>` +
+      r.facts.map(f => `<tr><td><a href="${esc(f.record_url)}" target="_blank">${esc(f.cve_id)}</a></td><td><span class="sev ${esc(f.severity)}">${esc(f.severity || 'n/a')}</span></td><td>${f.cvss_base_score ?? '—'} ${esc(f.cvss_version || '')}</td><td>${f.in_kev ? 'yes' + (f.kev_date_added ? ' (' + esc(f.kev_date_added) + ')' : '') : 'no'}</td><td>${esc(f.cwes.join(', '))}</td></tr>`).join('') + `</table></details>`;
+  }
+  if (r.citations?.length) {
+    h += `<details><summary>Evidence (${r.citations.length})</summary>` + r.citations.map(c =>
+      `<div class="cite"><b>[${esc(c.id)}]</b> ${c.source_url ? `<a href="${esc(c.source_url)}" target="_blank">${esc(c.title)}</a>` : esc(c.title)} <span class="badge">${esc(c.source_name)}</span><br><span class="snip">${esc(c.snippet)}</span></div>`).join('') + `</details>`;
+  }
+  if (r.trace) {
+    const t = r.trace;
+    h += `<details><summary>Execution trace: ${t.sql_count} SQL queries (${t.sql_ms} ms) on ${t.tables.length} tables · ${t.llm.length} LLM call${t.llm.length === 1 ? '' : 's'}</summary>`;
+    h += `<div style="margin:6px 0">${t.tables.map(x => `<span class="tbl">${esc(x)}</span>`).join('')}</div>`;
+    h += t.llm.map(c => `<div class="llmcall">LLM: <b>${esc(c.provider)}</b> / ${esc(c.model)} → <code>${esc(c.endpoint || '')}</code><br>prompt ${c.system_prompt_chars + c.user_prompt_chars} chars (system ${c.system_prompt_chars}, user ${c.user_prompt_chars}) · ${c.duration_ms} ms${c.truncated ? ' · truncated' : ''}${c.error ? ` · <span class="err">${esc(c.error)}</span>` : ''}</div>`).join('');
+    h += t.sql.map(q => `<div class="sql"><b>${q.duration_ms} ms</b> ${q.tables.map(x => `<span class="tbl">${esc(x)}</span>`).join('')}${q.rows != null ? ` <span>${q.rows} rows</span>` : ''}<br>${esc(q.statement)}</div>`).join('');
+    h += `</details>`;
+    const tb = document.querySelector('#tables');
+    if (tb) tb.innerHTML = t.tables.map(x => `<span class="tbl">${esc(x)}</span>`).join('') + `<div class="meta">${t.sql_count} queries · ${t.sql_ms} ms in PostgreSQL · LLM ${t.llm.map(c => c.duration_ms + ' ms').join(', ') || 'not called'}</div>`;
+  }
+  h += `<div class="meta">${esc(r.disclaimer)}</div>`;
+  return h;
+}
+
+async function ask(q) {
+  q = (q || '').trim(); if (q.length < 3) return;
+  $('#q').value = ''; $('#send').disabled = true;
+  add(esc(q), 'user');
+  const t = add('<span class="typing">retrieving evidence…</span>', 'bot');
+  try {
+    const res = await call('POST', V1 + '/chat', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || body.title || res.status);
+    t.innerHTML = renderAnswer(body); typeset(t);
+  } catch (e) { t.innerHTML = `<span class="err">Error: ${esc(e.message)}</span>`; }
+  $('#send').disabled = false; $('#q').focus(); $('#chat').scrollTop = 1e9;
+}
+
+$('#form').addEventListener('submit', e => { e.preventDefault(); ask($('#q').value); });
+$('#chips').innerHTML = SUGGESTIONS.map(s => `<span class="chip" onclick="ask(this.textContent)">${esc(s)}</span>`).join('');
+function typeset(el) {
+  if (window.renderMathInElement) renderMathInElement(el, { delimiters: [{left: '$$', right: '$$', display: true}, {left: '\\(', right: '\\)', display: false}], throwOnError: false });
+}
+window.addEventListener('load', () => typeset(document.getElementById('method')));
+loadSidebar(); setInterval(loadSidebar, 30000);
+</script>
+</body>
+</html>

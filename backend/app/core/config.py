@@ -144,6 +144,10 @@ class Settings(BaseSettings):
     # export. Off by default: it sends package names and versions to a third party.
     osv_online_lookup: bool = False
 
+    # Repository reviews: read release metadata from registry.npmjs.org and pypi.org to
+    # validate remedies. Off by default: it sends package names to those registries.
+    registry_lookup: bool = False
+
     # Largest accepted request body (uploads are additionally limited to 512 KB).
     max_request_body_bytes: int = Field(default=1024 * 1024, ge=64 * 1024, le=50 * 1024 * 1024)
 
@@ -151,6 +155,7 @@ class Settings(BaseSettings):
     rate_limit_search_per_minute: int = Field(default=120, ge=0, le=10_000)
     rate_limit_chat_per_minute: int = Field(default=10, ge=0, le=1000)
     rate_limit_dependencies_per_minute: int = Field(default=20, ge=0, le=1000)
+    rate_limit_reviews_per_minute: int = Field(default=60, ge=0, le=1000)
     rate_limit_admin_per_minute: int = Field(default=10, ge=0, le=1000)
 
     # --- Ingestion --------------------------------------------------------------------
