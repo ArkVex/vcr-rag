@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "VCR-RAG Dependency Review",
+  "version": "0.1.0",
+  "description": "Shows which installed copy of a package is affected, which path selects it, and what to change.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage", "alarms", "notifications"],
+  "host_permissions": [
+    "https://github.com/*",
+    "https://api.github.com/*",
+    "https://raw.githubusercontent.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "panel.html" },
+  "action": { "default_title": "Review this repository's dependencies" },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

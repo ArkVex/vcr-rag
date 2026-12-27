@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dependency review</title>
+    <link rel="stylesheet" href="panel.css" />
+    <script type="module" src="panel.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1 id="repository">Dependency review</h1>
+      <p id="revision" class="muted"></p>
+      <div class="row">
+        <button id="review" class="primary" disabled>Review this revision</button>
+        <label id="watch-label" hidden><input id="watch" type="checkbox" /> Watch for changes</label>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </header>
+    <main>
+      <section id="summary" hidden></section>
+      <section id="findings"></section>
+      <details id="unchecked" hidden>
+        <summary></summary>
+        <ul></ul>
+      </details>
+    </main>
+    <footer>
+      <details>
+        <summary>Settings</summary>
+        <form id="settings">
+          <label for="backend">Service address</label>
+          <div class="row">
+            <input id="backend" type="url" required spellcheck="false" />
+            <button>Save</button>
+          </div>
+          <p id="settings-status" class="muted" role="status"></p>
+        </form>
+      </details>
+    </footer>
+  </body>
+</html>
