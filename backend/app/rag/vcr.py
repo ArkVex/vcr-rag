@@ -24,8 +24,8 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Sequence
 
 # ---------------------------------------------------------------------------
 # 1. Generation: p(y|x) = sum_d p(d|x) p(y|x,d)
@@ -40,7 +40,7 @@ def rag_marginal(p_d_given_x: Sequence[float], p_y_given_x_d: Sequence[float]) -
     """
     if len(p_d_given_x) != len(p_y_given_x_d):
         raise ValueError("one retrieval probability per document is required")
-    return sum(pd * py for pd, py in zip(p_d_given_x, p_y_given_x_d))
+    return sum(pd * py for pd, py in zip(p_d_given_x, p_y_given_x_d, strict=True))
 
 
 def softmax(scores: Sequence[float]) -> list[float]:
@@ -61,7 +61,7 @@ def softmax(scores: Sequence[float]) -> list[float]:
 def cosine(q: Sequence[float], d: Sequence[float]) -> float:
     if len(q) != len(d):
         raise ValueError("vectors must have the same dimension")
-    dot = sum(a * b for a, b in zip(q, d))
+    dot = sum(a * b for a, b in zip(q, d, strict=True))
     nq = math.sqrt(sum(a * a for a in q))
     nd = math.sqrt(sum(b * b for b in d))
     if nq == 0.0 or nd == 0.0:
@@ -206,9 +206,7 @@ def in_range(v: str, r: Range) -> bool:
     version = Version.parse(v)
     if r.introduced is not None and version < Version.parse(r.introduced):
         return False
-    if r.fixed is not None and version >= Version.parse(r.fixed):
-        return False
-    return True
+    return not (r.fixed is not None and version >= Version.parse(r.fixed))
 
 
 def package_matches(package: str, r: Range) -> bool:
@@ -327,7 +325,7 @@ def rank(
 def dcg(gains: Sequence[float], k: int | None = None) -> float:
     """DCG@k = sum_{i=1..k} (2^{g_i} - 1) / log2(i + 1)."""
     top = gains if k is None else gains[:k]
-    return sum((2.0**g - 1.0) / math.log2(i + 2) for i, g in enumerate(top))
+    return float(sum((2.0**g - 1.0) / math.log2(i + 2) for i, g in enumerate(top)))
 
 
 def ndcg(gains: Sequence[float], k: int | None = None) -> float:
@@ -370,7 +368,9 @@ def _demo() -> None:
     assert in_range("2.3.1", flask) and not in_range("2.3.2", flask)
     assert in_range("2.2.4", flask_old) and not in_range("2.2.5", flask_old)
 
-    app = Installed("myapp", "1.0.0", [Installed("flask", "2.3.1", [Installed("werkzeug", "3.0.0")])])
+    app = Installed(
+        "myapp", "1.0.0", [Installed("flask", "2.3.1", [Installed("werkzeug", "3.0.0")])]
+    )
     assert applies(app, [flask]), "hit through a transitive dependency"
     assert not applies(Installed("myapp", "1.0.0", [Installed("flask", "2.3.2")]), [flask])
 
@@ -381,7 +381,13 @@ def _demo() -> None:
     q = "Does CVE-2023-30861 affect my Flask app?"
     cands = [
         Candidate("A", "CVE-2023-30861 Flask session cookie leak", 0.80, 9.0, [flask, flask_old]),
-        Candidate("B", "CVE-2023-30862 unrelated but similar text", 0.85, 8.0, [Range("other", None, "1.0")]),
+        Candidate(
+            "B",
+            "CVE-2023-30862 unrelated but similar text",
+            0.85,
+            8.0,
+            [Range("other", None, "1.0")],
+        ),
     ]
     ranked = rank(q, cands, installed=app)
     assert [s.doc_id for s in ranked] == ["A", "B"], "ID match + version gate beat raw cosine"

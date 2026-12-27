@@ -82,12 +82,16 @@ def install_sql_listeners(engine: Engine) -> None:
     """Record every statement executed on ``engine`` while a trace is active."""
 
     @event.listens_for(engine, "before_cursor_execute")
-    def _before(conn: Any, cursor: Any, statement: str, params: Any, context: Any, many: bool) -> None:  # noqa: ARG001
+    def _before(
+        conn: Any, cursor: Any, statement: str, params: Any, context: Any, many: bool
+    ) -> None:
         if _active.get() is not None:
             conn.info["_trace_started"] = time.perf_counter()
 
     @event.listens_for(engine, "after_cursor_execute")
-    def _after(conn: Any, cursor: Any, statement: str, params: Any, context: Any, many: bool) -> None:  # noqa: ARG001
+    def _after(
+        conn: Any, cursor: Any, statement: str, params: Any, context: Any, many: bool
+    ) -> None:
         trace = _active.get()
         started = conn.info.pop("_trace_started", None)
         if trace is None or started is None:
